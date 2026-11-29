@@ -1,6 +1,6 @@
 /* 玄枢 · 认知游戏内核（纯函数，不碰 DOM）
  * 三个小游戏：2048（规划/空间）、数字广度（工作记忆）、矩阵与数列（抽象推理）。
- * 0.9.1 起带年龄基线：7–80 岁按同龄期望做 z 校正，输出四维 T 分与内部区间；
+ * 0.9.2 起带年龄基线：7–80 岁按同龄期望与维度专属 SD 做 z 校正，输出四维 T 分、90% 模型内区间与质量标志；
  * 不是临床或标准化智商测试。
  */
 (function (root) {
@@ -10,6 +10,46 @@
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function r1(v) { return Math.round(v * 10) / 10; }
+
+  /** 单调三次插值（Fritsch–Carlson）；用于年龄基线，避免线性插值在锚点处折线。 */
+  function pchip(points, x) {
+    var n = points.length;
+    if (n < 2) return points[0][1];
+    if (x <= points[0][0]) return points[0][1];
+    if (x >= points[n - 1][0]) return points[n - 1][1];
+    var h = [], d = [], m = [], i;
+    for (i = 0; i < n - 1; i++) {
+      h[i] = points[i + 1][0] - points[i][0];
+      d[i] = (points[i + 1][1] - points[i][1]) / h[i];
+    }
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (i = 1; i < n - 1; i++) {
+      if (d[i - 1] === 0 || d[i] === 0 || (d[i - 1] > 0) !== (d[i] > 0)) m[i] = 0;
+      else {
+        var w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1];
+        m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+      }
+    }
+    if (m[0] * d[0] <= 0) m[0] = 0;
+    else if (Math.abs(m[0]) > 3 * Math.abs(d[0])) m[0] = 3 * d[0];
+    if (m[n - 1] * d[n - 2] <= 0) m[n - 1] = 0;
+    else if (Math.abs(m[n - 1]) > 3 * Math.abs(d[n - 2])) m[n - 1] = 3 * d[n - 2];
+    var k = 0;
+    while (k < n - 2 && x > points[k + 1][0]) k++;
+    var t = (x - points[k][0]) / h[k], t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * points[k][1]
+      + (t3 - 2 * t2 + t) * h[k] * m[k]
+      + (-2 * t3 + 3 * t2) * points[k + 1][1]
+      + (t3 - t2) * h[k] * m[k + 1];
+  }
+  function interp(age, anchors) { return pchip(anchors, age); }
+  function interpVec(age, rows) {
+    var out = [];
+    for (var k = 0; k < rows[0][1].length; k++) {
+      out.push(pchip(rows.map(function (row) { return [row[0], row[1][k]]; }), age));
+    }
+    return out;
+  }
 
   /* ---------------- 2048 纯规则 ---------------- */
   function newBoard() {
@@ -99,7 +139,7 @@
     return pairs[pairs.length - 1][1];
   }
 
-  var TILE_PCT = [[0, 0], [4, 6], [8, 12], [16, 22], [32, 32], [64, 44], [128, 56], [256, 67], [512, 78], [1024, 88], [2048, 94], [4096, 98]];
+  var TILE_PCT = [[0, 0], [2, 6], [3, 12], [4, 22], [5, 32], [6, 44], [7, 56], [8, 67], [9, 78], [10, 88], [11, 94], [12, 98]];
 
   /* ---------------- 年龄基线（7–80 岁，暂定发展曲线，不是实测常模） ----------------
    * 这些锚点来自发展心理学公开曲线的近似值，不是本工具的人群常模；
@@ -127,16 +167,15 @@
   ];
   var AGE_SD = [[7, 16], [10, 15], [13, 13], [18, 12], [45, 13], [60, 14], [75, 16], [80, 18]];
 
-  function interp(age, anchors) {
-    if (age <= anchors[0][0]) return anchors[0][1];
-    for (var i = 1; i < anchors.length; i++) {
-      if (age <= anchors[i][0]) {
-        var a = anchors[i - 1], b = anchors[i];
-        return a[1] + (age - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
-      }
-    }
-    return anchors[anchors.length - 1][1];
-  }
+  /* 维度专属 SD：不能把「1 位数字」「1 个矩阵正确」「1 秒决策」当成同一种尺度。
+   * 数值是模型内部尺度（0–100 分），来源见 docs/COG_ASSESSMENT_V2.md 第 12 节；
+   * 只用于同龄 z，不是人群常模。 */
+  var AGE_SD_DIMS = {
+    gf: [[7, 15], [10, 14], [13, 13], [18, 12], [30, 12], [45, 12], [60, 13], [75, 15], [80, 16]],
+    gv: [[7, 17], [12, 16], [18, 15], [30, 15], [45, 15], [60, 16], [75, 17], [80, 18]],
+    wm: [[7, 13], [10, 12], [13, 11.5], [18, 11], [45, 11], [60, 12], [75, 13], [80, 14]],
+    speed: [[7, 13], [12, 12], [18, 11], [30, 11], [45, 11.5], [60, 12], [75, 13], [80, 14]]
+  };
 
   function ageYears(birth, now) {
     var ds = typeof birth === "string" ? birth : (birth && birth.date);
@@ -163,15 +202,7 @@
   }
 
   function ageWeights(age) {
-    var out = null;
-    for (var i = 1; i < AGE_WEIGHTS.length; i++) {
-      if (age <= AGE_WEIGHTS[i][0]) {
-        var a = AGE_WEIGHTS[i - 1], b = AGE_WEIGHTS[i], f = (age - a[0]) / (b[0] - a[0]);
-        out = a[1].map(function (v, k) { return v + f * (b[1][k] - v); });
-        break;
-      }
-    }
-    if (!out) out = AGE_WEIGHTS[AGE_WEIGHTS.length - 1][1].slice();
+    var out = interpVec(age, AGE_WEIGHTS);
     var sum = out.reduce(function (s, v) { return s + v; }, 0);
     return { gf: out[0] / sum, gv: out[1] / sum, wm: out[2] / sum, speed: out[3] / sum };
   }
@@ -200,7 +231,11 @@
     var r = expectedRaw(age);
     var span = scoreSpanAge({ fwd: r.fwd, back: r.back }, age);
     var mat = scoreMatrixPure({ correct: r.matrixAcc * 8, total: 8 });
-    var g = score2048({ maxTile: r.maxTile, score: r.maxTile * 18, moves: Math.max(4, Math.round(r.maxTile * 0.5)) });
+    var moves = Math.max(4, Math.round(r.maxTile * 0.5));
+    var g = score2048({
+      maxTile: r.maxTile, score: r.maxTile * 18, moves: moves,
+      scorePerMove: moves ? (r.maxTile * 18) / moves : 0, emptyRatio: .18
+    });
     var dec = scoreDecision({ medianSec: r.medSec, rtCv: r.rtCv });
     return { gf: mat.gf, gv: g.gv, wm: span.wm, speed: dec.gs };
   }
@@ -208,7 +243,10 @@
   function ageNorms(age) {
     age = clamp(age, AGE_MIN, AGE_MAX);
     var expected = expectedDims(age), sd = interp(age, AGE_SD);
-    return { age: r1(age), band: ageBand(age), expected: expected, sd: sd, weights: ageWeights(age), ops: ageOps(age) };
+    var sdByDim = {};
+    Object.keys(AGE_SD_DIMS).forEach(function (k) { sdByDim[k] = interp(age, AGE_SD_DIMS[k]); });
+    return { age: r1(age), band: ageBand(age), expected: expected, sd: sd, sdByDim: sdByDim,
+      weights: ageWeights(age), ops: ageOps(age) };
   }
 
   function normCdf(z) {
@@ -220,21 +258,82 @@
 
   function score2048(m) {
     m = m || {};
-    var tile = anchor(m.maxTile || 0, TILE_PCT);
-    var scorePart = clamp((m.score || 0) / 12000 * 100, 0, 100);
+    var tile = anchor(Math.log2(Math.max(1, m.maxTile || 1)), TILE_PCT);
+    var spm = m.scorePerMove != null ? m.scorePerMove : (m.moves ? (m.score || 0) / m.moves : 0);
+    var spmPart = clamp(spm / 60 * 100, 0, 100);
+    var emptyPart = m.emptyRatio == null ? null : clamp(m.emptyRatio / .22 * 100, 0, 100);
     var movesPart = clamp((m.moves || 0) / 350 * 100, 0, 100);
-    var gv = clamp(tile * 0.60 + scorePart * 0.22 + movesPart * 0.18, 0, 100);
-    return { gv: r1(gv), tilePct: r1(tile), scorePart: r1(scorePart), movesPart: r1(movesPart) };
+    var gv = emptyPart == null
+      ? tile * 0.62 + spmPart * 0.22 + movesPart * 0.16
+      : tile * 0.55 + spmPart * 0.20 + emptyPart * 0.13 + movesPart * 0.12;
+    return { gv: r1(clamp(gv, 0, 100)), tilePct: r1(tile), spm: r1(spm), spmPart: r1(spmPart),
+      emptyPart: emptyPart == null ? null : r1(emptyPart), movesPart: r1(movesPart) };
   }
 
   var SPAN_FWD = [[0, 0], [3, 8], [4, 18], [5, 32], [6, 50], [7, 66], [8, 80], [9, 90], [10, 95]];
   var SPAN_BACK = [[0, 0], [2, 10], [3, 24], [4, 42], [5, 60], [6, 75], [7, 86], [8, 93]];
+
+  /** 逐试次 logistic 阈限：以长度为自变量，估计 50% 通过点；取代「只看最长通过位数」。
+   *  固定斜率 0.55 digit，先验中心 = 最长通过 + 0.4，防止少量试次时 MLE 跑到边界。 */
+  function spanThreshold(trials, phase) {
+    var t = (trials || []).filter(function (x) {
+      return x && x.phase === phase && x.len != null && x.correct != null;
+    });
+    if (!t.length) return null;
+    var maxCorrect = 0;
+    t.forEach(function (x) { if (x.correct) maxCorrect = Math.max(maxCorrect, +x.len || 0); });
+    var priorMean = maxCorrect + 0.4, priorSd = 1.2, slope = .55;
+    var grid = [], logw = [], i, theta, maxLog = -Infinity;
+    for (theta = -1; theta <= 13; theta += .05) {
+      var ll = 0;
+      for (i = 0; i < t.length; i++) {
+        var p = 1 / (1 + Math.exp((+t[i].len - theta) / slope));
+        p = clamp(p, 1e-6, 1 - 1e-6);
+        ll += (t[i].correct ? Math.log(p) : Math.log(1 - p));
+      }
+      var lp = -0.5 * Math.pow((theta - priorMean) / priorSd, 2);
+      var lw = ll + lp;
+      grid.push(theta); logw.push(lw);
+      if (lw > maxLog) maxLog = lw;
+    }
+    var sum = 0, mean = 0, w = [];
+    for (i = 0; i < grid.length; i++) {
+      var wi = Math.exp(logw[i] - maxLog);
+      w.push(wi); sum += wi; mean += wi * grid[i];
+    }
+    mean /= sum;
+    var variance = 0;
+    for (i = 0; i < grid.length; i++) variance += w[i] * Math.pow(grid[i] - mean, 2);
+    variance /= sum;
+    return { theta: r1(mean), se: r1(Math.sqrt(variance)), max: maxCorrect, method: "logistic", slope: slope, trials: t.length };
+  }
+
   function scoreSpan(m) {
     m = m || {};
-    var f = anchor(m.fwd || 0, SPAN_FWD);
-    var b = anchor(m.back || 0, SPAN_BACK);
-    var wm = m.back ? (f * 0.55 + b * 0.45) : f * 0.7;   // 没做倒背时只取正背，并降权
-    return { wm: r1(clamp(wm, 0, 100)), fwdPct: r1(f), backPct: r1(b) };
+    var thF = spanThreshold(m.trials, "fwd");
+    var thB = spanThreshold(m.trials, "back");
+    var fSpan = thF ? thF.theta : (m.fwd || 0);
+    var bSpan = thB ? thB.theta : (m.back || 0);
+    var f = anchor(fSpan, SPAN_FWD);
+    var b = anchor(bSpan, SPAN_BACK);
+    var hasBack = m.back != null || !!thB;
+    var wm = hasBack ? (f * 0.55 + b * 0.45) : f * 0.7;   // 没做倒背时只取正背，并降权
+    return { wm: r1(clamp(wm, 0, 100)), fwdPct: r1(f), backPct: r1(b),
+      fwdSpan: r1(fSpan), backSpan: r1(bSpan), fwdMethod: thF ? "logistic" : "max", backMethod: thB ? "logistic" : "max" };
+  }
+
+  function alphaFromK(k, r) {
+    if (k < 2) return 0;
+    return (k * r) / (1 + (k - 1) * r);
+  }
+
+  function wilson(p, n, z) {
+    if (!n) return [0, 0];
+    z = z == null ? 1.645 : z;
+    var denom = 1 + z * z / n;
+    var center = (p + z * z / (2 * n)) / denom;
+    var half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom;
+    return [clamp(center - half, 0, 1), clamp(center + half, 0, 1)];
   }
 
   function scoreMatrixPure(m) {
@@ -242,24 +341,34 @@
     var total = m.total || 8, correct = m.correct || 0;
     var acc = total ? correct / total : 0;
     var accPct = anchor(acc * 100, [[0, 0], [30, 8], [50, 25], [60, 42], [70, 56], [80, 70], [90, 83], [100, 93]]);
-    return { gf: r1(accPct), acc: r1(acc * 100) };
+    var ci = wilson(acc, total, 1.645);
+    return { gf: r1(accPct), acc: r1(acc * 100), seAcc: r1(Math.sqrt(acc * (1 - acc) / (total || 1)) * 100),
+      wilsonLow: r1(ci[0] * 100), wilsonHigh: r1(ci[1] * 100),
+      reliability: r1(alphaFromK(total, .20) * 100) / 100, k: total };
   }
 
   function scoreMatrix(m) {
     m = m || {};
     var p = scoreMatrixPure(m);
-    var avg = m.avgSec == null ? 20 : m.avgSec;
+    var avg = m.medianSec != null ? m.medianSec : (m.avgSec == null ? 20 : m.avgSec);
     var speedAdj = avg <= 10 ? 7 : (avg <= 16 ? 4 : (avg <= 25 ? 0 : (avg <= 40 ? -4 : -8)));
-    return { gf: r1(clamp(p.gf + speedAdj, 0, 100)), acc: p.acc, speedAdj: speedAdj };
+    return { gf: r1(clamp(p.gf + speedAdj, 0, 100)), acc: p.acc, speedAdj: speedAdj,
+      seAcc: p.seAcc, wilsonLow: p.wilsonLow, wilsonHigh: p.wilsonHigh, reliability: p.reliability };
   }
 
   function scoreSpanAge(m, age) {
     m = m || {};
-    var f = anchor(m.fwd || 0, SPAN_FWD);
-    var b = anchor(m.back || 0, SPAN_BACK);
+    var thF = spanThreshold(m.trials, "fwd");
+    var thB = spanThreshold(m.trials, "back");
+    var fSpan = thF ? thF.theta : (m.fwd || 0);
+    var bSpan = thB ? thB.theta : (m.back || 0);
+    var f = anchor(fSpan, SPAN_FWD);
+    var b = anchor(bSpan, SPAN_BACK);
     var bw = backWeight(age == null ? 25 : age);
-    var wm = m.back ? (f * (1 - bw) + b * bw) : (f * 0.7);
-    return { wm: r1(clamp(wm, 0, 100)), fwdPct: r1(f), backPct: r1(b), backWeight: r1(bw) };
+    var hasBack = m.back != null || !!thB;
+    var wm = hasBack ? (f * (1 - bw) + b * bw) : (f * 0.7);
+    return { wm: r1(clamp(wm, 0, 100)), fwdPct: r1(f), backPct: r1(b), backWeight: r1(bw),
+      fwdSpan: r1(fSpan), backSpan: r1(bSpan), fwdMethod: thF ? "logistic" : "max", backMethod: thB ? "logistic" : "max" };
   }
 
   function median(a) {
@@ -277,47 +386,89 @@
     return Math.sqrt(varr) / mean;
   }
 
-  /** 2048 决策速度：中位每步思考时间 + 节奏稳定性；数值越高越好。 */
+  function mad(a) {
+    if (!a || a.length < 3) return null;
+    var med = median(a);
+    if (med == null) return null;
+    return median(a.map(function (v) { return Math.abs(v - med); }));
+  }
+
+  function iqr(a) {
+    if (!a || a.length < 4) return null;
+    var x = a.slice().sort(function (p, q) { return p - q; });
+    function q(p) {
+      var pos = (x.length - 1) * p, lo = Math.floor(pos), hi = Math.ceil(pos);
+      return x[lo] + (x[hi] - x[lo]) * (pos - lo);
+    }
+    return q(.75) - q(.25);
+  }
+
+  /** 稳健变异系数：1.4826 × MAD / 中位数；比 SD/mean 更抗长停顿和误触。 */
+  function robustCv(a) {
+    if (!a || a.length < 3) return null;
+    var med = median(a), m = mad(a);
+    if (!med || m == null) return null;
+    return 1.4826 * m / med;
+  }
+
+  /** 2048 决策速度：对数中位每步思考时间 + 稳健节奏变异；数值越高越好。 */
   function scoreDecision(m) {
     m = m || {};
     var med = m.medianSec != null ? m.medianSec : m.decisionSec;
     if (med == null) return { gs: null, medianSec: null, rtCv: m.rtCv == null ? null : r1(m.rtCv), speed: null, consistency: null };
-    var speed = anchor(med, [[1.5, 95], [2.2, 88], [3.0, 78], [4.0, 65], [6.0, 45], [10, 25], [20, 10]]);
-    var c = m.rtCv == null ? 50 : clamp(100 - (m.rtCv - 0.30) * 100, 0, 100);
+    var speed = anchor(Math.log(med), [[Math.log(1.5), 95], [Math.log(2.2), 88], [Math.log(3.0), 78],
+      [Math.log(4.0), 65], [Math.log(6.0), 45], [Math.log(10), 25], [Math.log(20), 10]]);
+    var c = m.rtCv == null ? 50 : clamp(100 - (m.rtCv - 0.30) * 120, 0, 100);
     var gs = clamp(speed * 0.72 + c * 0.28, 0, 100);
     return { gs: r1(gs), medianSec: r1(med), rtCv: m.rtCv == null ? null : r1(m.rtCv), speed: r1(speed), consistency: r1(c) };
   }
 
-  /** 年龄基线：把同龄典型表现放到 50 分，再按 z 拉开。 */
+  /** 年龄基线：把同龄典型表现放到 50 分，再按维度专属 SD 拉开。 */
   function ageDims(raw, age) {
     var n = ageNorms(age), dims = {}, detail = {};
     ["gf", "gv", "wm", "speed"].forEach(function (k) {
       var r = raw[k] == null ? null : raw[k];
-      if (r == null) { dims[k] = null; detail[k] = { raw: null, expected: r1(n.expected[k]), z: null, t: null, sd: n.sd }; return; }
-      var z = (r - n.expected[k]) / n.sd;
+      var sd = n.sdByDim[k] || n.sd;
+      if (r == null) { dims[k] = null; detail[k] = { raw: null, expected: r1(n.expected[k]), z: null, t: null, sd: r1(sd) }; return; }
+      var z = (r - n.expected[k]) / sd;
       dims[k] = r1(clamp(50 + 10 * z, 0, 100));
-      detail[k] = { raw: r1(r), expected: r1(n.expected[k]), z: r1(z), t: r1(50 + 10 * z), sd: n.sd };
+      detail[k] = { raw: r1(r), expected: r1(n.expected[k]), z: r1(z), t: r1(50 + 10 * z), sd: r1(sd) };
     });
     return { dims: dims, detail: detail, norms: n };
   }
 
-  function estimateAge(dims, weights) {
+  function estimateAge(dims, weights, opts) {
     dims = dims || {};
     weights = weights || { gf: .38, gv: .32, wm: .22, speed: .08 };
-    var index = 0, sum = 0, n = 0;
+    opts = opts || {};
+    var se = opts.se || {};
+    var defaultSe = { gf: 6, gv: 7, wm: 5, speed: 6 };
+    var index = 0, sum = 0, n = 0, wNorm = {}, seVar = 0;
     ["gf", "gv", "wm", "speed"].forEach(function (k) {
       if (dims[k] == null) return;
       index += dims[k] * weights[k]; sum += weights[k]; n++;
     });
-    if (n < 2) return { index: null, percentile: null, z: null, iq: null, low: null, high: null, band: "样本不足" };
+    if (n < 2) return { index: null, percentile: null, z: null, iq: null, low: null, high: null,
+      seT: null, ci90: null, weightsUsed: null, band: "样本不足" };
     index /= sum;
+    ["gf", "gv", "wm", "speed"].forEach(function (k) {
+      if (dims[k] == null) return;
+      wNorm[k] = weights[k] / sum;
+      var s = se[k] != null ? se[k] : defaultSe[k];
+      seVar += wNorm[k] * wNorm[k] * s * s;
+    });
+    var seT = Math.sqrt(seVar);
     var z = (index - 50) / 10;
     var pct = clamp(normCdf(z) * 100, .5, 99.5);
     var iq = clamp(100 + 15 * z, 70, 140);
     var raw = Math.round(iq / 5) * 5;
+    var lowT = index - 1.645 * seT, highT = index + 1.645 * seT;
+    var lowIq = clamp(100 + 15 * ((lowT - 50) / 10), 70, 145);
+    var highIq = clamp(100 + 15 * ((highT - 50) / 10), 70, 145);
     return {
       index: r1(index), percentile: Math.round(pct), z: r1(z), iq: raw,
-      low: Math.max(70, raw - 10), high: Math.min(145, raw + 10), band: bandOf(raw)
+      low: Math.round(lowIq), high: Math.round(highIq), band: bandOf(raw),
+      seT: r1(seT), ci90: [r1(lowT), r1(highT)], weightsUsed: wNorm
     };
   }
 
@@ -345,7 +496,8 @@
 
   function scoreSpeed(avgSec) {
     if (avgSec == null) return 50;
-    return r1(anchor(avgSec, [[6, 95], [10, 85], [15, 65], [22, 45], [35, 25], [50, 10]]));
+    return r1(anchor(Math.log(avgSec), [[Math.log(6), 95], [Math.log(10), 85], [Math.log(15), 65],
+      [Math.log(22), 45], [Math.log(35), 25], [Math.log(50), 10]]));
   }
 
   function estimate(dims) {
@@ -475,17 +627,43 @@
     };
   }
 
+  function qualityOf(metrics, ageEligible, has2048, hasSpan, hasMat, opts) {
+    var flags = [];
+    function add(code, label, level) { flags.push({ code: code, label: label, level: level || "warn" }); }
+    if (!ageEligible) add("age_lt7", "7 岁以下只记录，不出分", "block");
+    if (has2048) {
+      var g = metrics.game2048 || {};
+      if (!g.moves || g.moves < 30) add("short2048", "2048 步数少于 30，Gv 只作参考", "warn");
+      if (g.medianSec != null && g.medianSec < .3) add("tooFast", "2048 中位决策 <0.3 秒，可能有误触", "warn");
+      if (g.rtCv != null && g.rtCv > .80) add("unstable", "决策节奏变异过大，速度分可信度低", "warn");
+    }
+    if (hasSpan) {
+      var tr = (metrics.span && metrics.span.trials) || [];
+      if (tr.length < 4) add("shortSpan", "数字广度有效试次少于 4，WM 只作参考", "warn");
+    }
+    if (hasMat) {
+      var m = metrics.matrix || {};
+      if ((m.total || 0) < 8) add("shortMatrix", "矩阵题数不足 8，Gf 只作参考", "warn");
+      if (m.total && (m.correct || 0) / m.total <= .25) add("chance", "矩阵正确率接近随机水平，先排除题面不熟", "warn");
+    }
+    if (opts && opts.retest) add("retest", "30 天内重复同一题池，存在练习效应", "warn");
+    return { level: flags.some(function (f) { return f.level === "block"; }) ? "blocked" : (flags.length ? "low" : "ok"), flags: flags };
+  }
+
   function analyze(metrics, jung, core, opts) {
     metrics = metrics || {};
     opts = opts || {};
     var age = opts.age != null ? +opts.age : ageYears(opts.birth);
-    var useAge = age != null && age >= AGE_MIN && age <= AGE_MAX;
+    var ageKnown = age != null;
+    var ageEligible = !ageKnown || age >= AGE_MIN;
+    var useAge = ageKnown && age >= AGE_MIN && age <= AGE_MAX;
     var has2048 = !!metrics.game2048, hasSpan = !!metrics.span, hasMat = !!metrics.matrix;
     var m2048 = has2048 ? score2048(metrics.game2048) : null;
     var mSpan = hasSpan ? (useAge ? scoreSpanAge(metrics.span, age) : scoreSpan(metrics.span)) : null;
     var mMat = hasMat ? (useAge ? scoreMatrixPure(metrics.matrix) : scoreMatrix(metrics.matrix)) : null;
     var dec = has2048 ? scoreDecision(metrics.game2048) : { gs: null, medianSec: null, rtCv: null, speed: null, consistency: null };
-    var speed = dec.gs != null ? dec.gs : (hasMat ? scoreSpeed(metrics.matrix && metrics.matrix.avgSec) : null);
+    var matrixSec = hasMat ? (metrics.matrix.medianSec != null ? metrics.matrix.medianSec : metrics.matrix.avgSec) : null;
+    var speed = dec.gs != null ? dec.gs : (hasMat ? scoreSpeed(matrixSec) : null);
     var rawDims = {
       gv: m2048 ? m2048.gv : null,
       wm: mSpan ? mSpan.wm : null,
@@ -493,19 +671,43 @@
       speed: speed
     };
     var dims = rawDims, est = estimate(rawDims), ageInfo = null;
-    if (useAge) {
-      var ad = ageDims(rawDims, age);
-      dims = ad.dims;
-      est = estimateAge(dims, ad.norms.weights);
+    var rel = {
+      gf: mMat ? mMat.reliability : null,
+      gv: has2048 ? .55 : null,
+      wm: hasSpan ? .80 : null,
+      speed: speed != null ? .70 : null
+    };
+    var se = {};
+    ["gf", "gv", "wm", "speed"].forEach(function (k) {
+      if (rel[k] != null) se[k] = 10 * Math.sqrt(Math.max(0, 1 - rel[k]));
+    });
+    if (ageKnown) {
+      var norms = ageNorms(age);
       ageInfo = {
-        years: r1(age), band: ad.norms.band, expected: ad.norms.expected,
-        weights: ad.norms.weights, ops: ad.norms.ops, detail: ad.detail, norms: ad.norms
+        years: r1(age), band: ageBand(age), expected: norms.expected,
+        weights: norms.weights, ops: norms.ops, norms: norms,
+        eligible: ageEligible, capped: age > AGE_MAX
       };
+      if (useAge) {
+        var ad = ageDims(rawDims, age);
+        dims = ad.dims;
+        est = estimateAge(dims, ad.norms.weights, { se: se });
+        ageInfo.detail = ad.detail;
+        ageInfo.sdByDim = ad.norms.sdByDim;
+      }
     }
+    if (!ageEligible) {
+      dims = { gf: null, gv: null, wm: null, speed: null };
+      est = { index: null, percentile: null, z: null, iq: null, low: null, high: null,
+        seT: null, ci90: null, weightsUsed: null, band: "年龄不足" };
+    }
+    var quality = qualityOf(metrics, ageEligible, has2048, hasSpan, hasMat, opts);
+    var fit = ageEligible ? personalityFit(jung, dims) : { score: null, lines: ["7 岁以下只记录，不做人格或盘面对照。"] };
+    var bazi = ageEligible ? baziNote(core, dims) : null;
     return {
-      dims: dims, rawDims: rawDims, ageInfo: ageInfo,
+      dims: dims, rawDims: rawDims, ageInfo: ageInfo, reliability: rel, se: se,
       detail: { game2048: m2048, span: mSpan, matrix: mMat, decision: dec },
-      estimate: est, fit: personalityFit(jung, dims), bazi: baziNote(core, dims)
+      estimate: est, quality: quality, fit: fit, bazi: bazi
     };
   }
 
@@ -517,6 +719,8 @@
   COG.normCdf = normCdf; COG.ageYears = ageYears; COG.ageBand = ageBand; COG.ageWeights = ageWeights;
   COG.ageNorms = ageNorms; COG.ageDims = ageDims; COG.AGE_MIN = AGE_MIN; COG.AGE_MAX = AGE_MAX;
   COG.median = median; COG.cv = cv; COG.makeItems = makeItems; COG.analyze = analyze;
+  COG.pchip = pchip; COG.interp = interp; COG.spanThreshold = spanThreshold; COG.alphaFromK = alphaFromK;
+  COG.wilson = wilson; COG.mad = mad; COG.iqr = iqr; COG.robustCv = robustCv;
   COG.personalityFit = personalityFit; COG.baziNote = baziNote;
   XS.cog = COG;
 })(typeof window !== "undefined" ? window : globalThis);

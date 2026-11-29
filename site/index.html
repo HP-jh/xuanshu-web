@@ -413,6 +413,12 @@ h1 b{color:var(--gold2);font-weight:600}
 .cogfit{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px}
 .cogfit h3{font-family:var(--serif);font-size:16px;margin:0 0 6px;color:var(--gold2)}
 .cogfit p{font-size:12.5px;color:var(--paper-dim);line-height:1.7;margin:0 0 7px}
+.cogquality{background:rgba(190,80,60,.08);border:1px solid rgba(190,80,60,.28);border-radius:12px;padding:10px 14px;margin-top:12px}
+.cogquality.blocked{border-color:rgba(201,162,39,.45);background:rgba(201,162,39,.07)}
+.cogquality b{display:block;font-size:12px;color:var(--cinnabar);margin-bottom:4px}
+.cogquality.blocked b{color:var(--gold2)}
+.cogquality ul{margin:0;padding-left:16px}
+.cogquality li{font-size:11.5px;color:var(--paper-dim);line-height:1.6}
 .cogfoot{margin:18px 0 30px}
 .wxnote{color:var(--muted)}
 .wxalt{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}
@@ -599,7 +605,7 @@ h1 b{color:var(--gold2);font-weight:600}
         <p>十神→八维先验不是打分，是「资源与压力」的坐标：印给 Ni/Si 的整合材料，食伤给 Ne/Se 的表达出口，财给 Se/Te 的现实抓手，官杀给 Te/Ti 的约束，比劫给 Fi/Fe 的关系能量。每条功能再标「同构（盘面和你都强）/ 自练（自评高、盘面弱）/ 待接（盘面有、你还没用）」，并给具体练法；光有对照、没有动作，等于没融。</p>
         <h3>算力与并发</h3>
         <p>盘级结果用 WeakMap 缓存，旺衰/调候/格局一张盘只算一次；大运相位按「步｜前后五年｜同异」缓存，批量复用 <code>tablePlus</code> 的基行，12 年扩展从 0.15ms 降到 0.036ms。单盘全量仍不到 0.5ms，所以线上不做 Worker：线程启动比计算贵。真到几十张以上，<a href="tools/batch.html">批量排盘</a>才会开 Worker 池，按硬件并发度分片。</p>
-        <p class="tiny">版本 0.9.1-web · 32 题 / 64 型 / 八字 × 八维深融 / 五行双口径 / 认知三局 + 年龄基线 / 批量并发 · 与桌面版 0.5.0 同源历法口径</p>
+        <p class="tiny">版本 0.9.2-web · 32 题 / 64 型 / 八字 × 八维深融 / 五行双口径 / 认知三局 + 年龄基线 + 论文校准 / 批量并发 · 与桌面版 0.5.0 同源历法口径</p>
       </div>
     </div>
   </section>

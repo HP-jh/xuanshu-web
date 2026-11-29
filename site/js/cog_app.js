@@ -61,9 +61,12 @@
     var rts = log.map(function (x) { return x.rtMs; }).filter(function (x) { return x != null && x > 0; });
     var gains = log.map(function (x) { return x.gained || 0; });
     var med = COG.median(rts);
-    var c = COG.cv(rts);
+    var c = COG.robustCv(rts);
+    var md = COG.mad(rts);
+    var iqrr = COG.iqr(rts);
     var scorePerMove = g2048.moves ? g2048.score / g2048.moves : 0;
     var emptyRatio = log.length ? log.reduce(function (s, x) { return s + (x.empty || 0); }, 0) / log.length / 16 : 0;
+    var longPauseRatio = rts.length && med ? rts.filter(function (x) { return x > med * 3; }).length / rts.length : 0;
     var planningPause = 0;
     if (log.length) {
       var topGain = gains.slice().sort(function (a, b) { return a - b; })[Math.floor(gains.length * .75)] || 8;
@@ -74,6 +77,11 @@
       sec: Math.round((Date.now() - g2048.started) / 1000),
       medianSec: med == null ? null : Math.round(med / 100) / 10,
       rtCv: c == null ? null : Math.round(c * 100) / 100,
+      rtMad: md == null ? null : Math.round(md / 100) / 10,
+      rtIqr: iqrr == null ? null : Math.round(iqrr / 100) / 10,
+      longPauseRatio: Math.round(longPauseRatio * 100) / 100,
+      validMoves: log.length,
+      invalidMoves: g2048.log.filter(function (x) { return !x.valid; }).length,
       scorePerMove: Math.round(scorePerMove * 10) / 10,
       emptyRatio: Math.round(emptyRatio * 100) / 100,
       planningPause: planningPause ? Math.round(planningPause / 100) / 10 : 0,
@@ -184,9 +192,13 @@
     clearTimeout(span.timer);
     var st = store();
     var rts = span.trials.map(function (t) { return t.rtMs; }).filter(function (x) { return x != null && x > 0; });
-    st.span = { fwd: span.maxFwd, back: span.maxBack, trials: span.trials,
+    var thF = COG.spanThreshold(span.trials, "fwd");
+    var thB = COG.spanThreshold(span.trials, "back");
+    st.span = { fwd: span.maxFwd, back: span.maxBack, fwdThreshold: thF ? thF.theta : null,
+      backThreshold: thB ? thB.theta : null, fwdSe: thF ? thF.se : null, backSe: thB ? thB.se : null,
+      trials: span.trials,
       medianSec: rts.length ? Math.round(COG.median(rts) / 100) / 10 : null,
-      rtCv: rts.length > 1 ? Math.round(COG.cv(rts) * 100) / 100 : null };
+      rtCv: rts.length > 1 ? Math.round(COG.robustCv(rts) * 100) / 100 : null };
     st.at = Date.now(); save(st);
     $("#spanPlay").hidden = true; $("#spanIdle").hidden = false;
     $("#spanDone").textContent = "已记录：正背 " + span.maxFwd + " 位 / 倒背 " + span.maxBack + " 位";
@@ -251,10 +263,12 @@
   }
   function finishMatrix() {
     var total = mx.items.length, avg = mx.times.reduce(function (s, x) { return s + x; }, 0) / (mx.times.length || 1);
+    var p = COG.scoreMatrixPure({ correct: mx.correct, total: total });
     var st = store();
     st.matrix = { correct: mx.correct, total: total, avgSec: Math.round(avg * 10) / 10,
       medianSec: Math.round(COG.median(mx.times) * 10) / 10,
-      rtCv: Math.round(COG.cv(mx.times) * 100) / 100,
+      rtCv: Math.round(COG.robustCv(mx.times) * 100) / 100,
+      seAcc: p.seAcc, wilsonLow: p.wilsonLow, wilsonHigh: p.wilsonHigh, reliability: p.reliability,
       log: mx.log };
     st.at = Date.now(); save(st);
     $("#matrixPlay").hidden = true; $("#matrixIdle").hidden = false;
@@ -313,29 +327,63 @@
     try { savedJ = JSON.parse(localStorage.getItem("xs_jung_result") || "null"); } catch (e) {}
     var b = birthObj(), age = COG.ageYears(b);
     var an = COG.analyze(st, savedJ && savedJ.res, buildCore(), { age: age });
-    var d = an.dims, e = an.estimate, ai = an.ageInfo;
-    var exp = ai ? ai.expected : null;
+    var d = an.dims, e = an.estimate || {}, ai = an.ageInfo, q = an.quality;
+    var exp = ai && ai.expected ? ai.expected : null;
+    var hasEst = e.index != null && e.low != null && e.high != null;
     function bar(label, v, note) {
-      return '<div class="crbar"><span>' + label + '</span><div class="track"><i style="width:' + Math.max(2, Math.min(100, v)) + '%"></i></div><b>' + Math.round(v) + "</b><em>" + (note || "") + "</em></div>";
+      var has = v != null && isFinite(v);
+      return '<div class="crbar"><span>' + label + '</span><div class="track"><i style="width:'
+        + (has ? Math.max(2, Math.min(100, v)) : 0) + '%"></i></div><b>' + (has ? Math.round(v) : "—")
+        + "</b><em>" + (note || "") + "</em></div>";
     }
-    var ageLine = ai
-      ? '<div class="cogage"><b>' + ai.years + ' 岁</b> · ' + esc(ai.band) + ' 同龄基线（50 = 同龄典型）<span>' + esc(ai.ops) + "</span></div>"
-      : '<div class="cogage">未填生日：按成人基准。去「命盘」填出生日期后，会自动按同龄基线校正。</div>';
+    var ageLine;
+    if (!ai) {
+      ageLine = '<div class="cogage">未填生日：按成人基准。去「命盘」填出生日期后，会自动按同龄基线校正。</div>';
+    } else if (ai.eligible === false) {
+      ageLine = '<div class="cogage"><b>' + ai.years + ' 岁</b> · 7 岁以下只记录过程，不出分。题面与触屏操作还没有为这个年龄做控制。</div>';
+    } else {
+      ageLine = '<div class="cogage"><b>' + ai.years + ' 岁</b> · ' + esc(ai.band)
+        + ' 同龄基线（50 = 同龄典型）' + (ai.capped ? " · 已按 80 岁上限" : "")
+        + '<span>' + esc(ai.ops) + "</span></div>";
+    }
     var gvNote = "最大块 " + st.game2048.maxTile + " · " + st.game2048.moves + " 步"
       + (st.game2048.medianSec != null ? " · 决策 " + st.game2048.medianSec + "s" : "")
       + (exp ? " · 同龄预期 " + Math.round(exp.gv) : "");
+    var fT = st.span.fwdThreshold, bT = st.span.backThreshold;
+    var spanNote = "正背 " + (fT != null ? fT : st.span.fwd) + " / 倒背 " + (bT != null ? bT : st.span.back)
+      + (fT != null || bT != null ? "（logistic 阈限）" : "") + (exp ? " · 同龄预期 " + Math.round(exp.wm) : "");
     var speedNote = (st.game2048.medianSec != null ? "2048 决策中位 " + st.game2048.medianSec + "s" : "平均 " + st.matrix.avgSec + " 秒/题")
       + (exp ? " · 同龄预期 " + Math.round(exp.speed) : "");
+    var rangeHtml = hasEst
+      ? '<div class="iqband"><b>' + e.low + '–' + e.high + '</b><span>' + (ai ? "同龄内部区间（90% 模型内）" : "娱乐性推测区间") + '</span></div>'
+      : '<div class="iqband"><b>—</b><span>' + (ai && ai.eligible === false ? "7 岁以下不出分" : "有效领域不足") + '</span></div>';
+    var metaHtml = hasEst
+      ? '<p>' + (ai ? "同龄综合指数 <b>" + e.index + "</b>（50 = 同龄典型），模型内百分位 <b>" + e.percentile + "</b>。" : "综合指数 <b>" + e.index + "</b> / 100，约第 <b>" + e.percentile + "</b> 百分位（本工具内部锚点）。") + "</p>"
+        + "<p>对应标签：" + esc(e.band) + "。" + (ai ? "年龄基线是 7–80 岁发展曲线的近似，不是实测常模；" : "")
+        + "这不是 IQ 测试：没有人群常模、没有计时环境控制，误差很大，只用来观察自己的相对强弱。</p>"
+      : "<p>本次不出总指数：" + (ai && ai.eligible === false ? "7 岁以下只记录过程。" : "有效领域少于两个。") + "</p>"
+        + "<p>这不是 IQ 测试；没有人群常模时，单项也只是一段内部参照。</p>";
+    var rel = an.reliability || {};
+    var relText = ["gf", "gv", "wm", "speed"].map(function (k) {
+      return ({ gf: "Gf", gv: "Gv", wm: "WM", speed: "Gs" })[k] + " "
+        + (rel[k] == null ? "—" : Math.round(rel[k] * 100) + "%");
+    }).join(" · ");
+    var qualityHtml = "";
+    if (q && q.flags && q.flags.length) {
+      qualityHtml = '<div class="cogquality ' + (q.level === "blocked" ? "blocked" : "") + '"><b>质量提示</b><ul>'
+        + q.flags.map(function (f) { return "<li>" + esc(f.label) + "</li>"; }).join("") + "</ul></div>";
+    }
     box.hidden = false;
     box.innerHTML = '<div class="cogresult-head"><p class="kicker">认知侧写</p><h2>你不是一个数字，<br>但这四个方向可以看出形状。</h2></div>'
       + ageLine
-      + '<div class="iqbox"><div class="iqband"><b>' + e.low + '–' + e.high + '</b><span>' + (ai ? "同龄内部区间" : "娱乐性推测区间") + '</span></div>'
-      + '<div class="iqmeta"><p>' + (ai ? "同龄综合指数 <b>" + e.index + "</b>（50 = 同龄典型），模型内百分位 <b>" + e.percentile + "</b>。" : "综合指数 <b>" + e.index + "</b> / 100，约第 <b>" + e.percentile + "</b> 百分位（本工具内部锚点）。") + "</p>"
-      + "<p>对应标签：" + esc(e.band) + "。" + (ai ? "年龄基线是 7–80 岁发展曲线的近似，不是实测常模；" : "") + "这不是 IQ 测试：没有人群常模、没有计时环境控制，误差很大，只用来观察自己的相对强弱。</p></div></div>"
-      + '<div class="crdims">' + bar("抽象推理 Gf", d.gf, "矩阵 " + an.detail.matrix.acc + "%" + (exp ? " · 同龄预期 " + Math.round(exp.gf) : ""))
+      + '<div class="iqbox">' + rangeHtml
+      + '<div class="iqmeta">' + metaHtml + "</div></div>"
+      + '<div class="crdims">' + bar("抽象推理 Gf", d.gf, "矩阵 " + (an.detail.matrix ? an.detail.matrix.acc + "%" : "未完成") + (exp ? " · 同龄预期 " + Math.round(exp.gf) : ""))
       + bar("空间规划 Gv", d.gv, gvNote)
-      + bar("工作记忆 WM", d.wm, "正背 " + st.span.fwd + " / 倒背 " + st.span.back + (exp ? " · 同龄预期 " + Math.round(exp.wm) : ""))
+      + bar("工作记忆 WM", d.wm, spanNote)
       + bar("处理速度", d.speed, speedNote) + "</div>"
+      + qualityHtml
+      + '<p class="tiny">可靠度估计：' + relText + "；复合 SEM " + (e.seT != null ? e.seT + " T" : "—") + "。</p>"
       + '<div class="cogfit"><h3>和人格对一下</h3>' + (an.fit.lines || []).map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("")
       + (an.fit.score != null ? '<p class="tiny">吻合度 ' + an.fit.score + "%（只数能对照的项，不是心理测量分数）</p>" : "") + "</div>"
       + (an.bazi ? '<div class="cogfit"><h3>和盘面对一下</h3><p>' + esc(an.bazi.text) + "</p></div>" : "")

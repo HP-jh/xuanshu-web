@@ -1,5 +1,5 @@
 /* 玄枢 · 离线缓存（只缓存本站静态资源，不碰任何外部域名） */
-var CACHE = "xuanshu-web-v091";
+var CACHE = "xuanshu-web-v092";
 var ASSETS = [
   "./", "./index.html", "./manifest.webmanifest",
   "./assets/icon-192.png", "./assets/icon-512.png",
