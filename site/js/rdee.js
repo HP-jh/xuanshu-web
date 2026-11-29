@@ -426,7 +426,7 @@
     CATS.forEach(function (c) { peaks.push({ id: "bz." + c, group: "bz", label: c, value: bz[c], note: "十神类别" }); });
     var peakList = topGroup("fn", 3).concat(topGroup("cog", 2), topGroup("bz", 2));
     return {
-      version: "rdee-0.9.3",
+      version: "rdee-0.9.3-he",
       fn: fn, cog: cog, bz: bz,
       coverage: x.coverage, count: count,
       iterations: layers.length, converged: converged, delta: delta,
