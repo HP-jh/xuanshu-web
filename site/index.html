@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>玄枢 · 人格与命盘（本地计算）</title>
-<meta name="description" content="荣格八维人格测评 + 八字四柱/大运/流年。全部计算在你的手机或电脑本地完成，不上传任何数据。" />
+<title>玄枢 · 人格与命盘（本机适配尝鲜版）</title>
+<meta name="description" content="荣格八维人格测评 + 八字四柱/大运/流年 + RDEE 多线程稳健性扫描。全部计算在你的手机或电脑本地完成，不上传任何数据。" />
 <meta name="theme-color" content="#12100e" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -460,6 +460,43 @@ h1 b{color:var(--gold2);font-weight:600}
 .synthempty p{font-size:12.5px;color:var(--paper-dim);line-height:1.7;margin:0 0 10px}
 .synthempty .btnrow{display:flex;gap:8px;flex-wrap:wrap}
 .synthnoet{font-size:10.5px;color:var(--muted);line-height:1.65;margin:14px 0 0}
+.highnote{font-size:12px;line-height:1.7;color:var(--paper-dim);background:rgba(201,162,39,.07);border:1px solid rgba(201,162,39,.22);border-left:3px solid var(--gold);border-radius:10px;padding:9px 12px;margin:12px 0 14px}
+.highnote.high{background:rgba(80,140,110,.09);border-color:rgba(120,180,150,.28);border-left-color:#78b496}
+.highnote b{color:var(--gold2)}
+.synthscan{margin-top:12px;border-color:rgba(120,180,150,.28)}
+.scanhead{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.scanhead h3{margin:0}
+.devtag{font-size:10px;letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
+.devtag.on{color:#9fd6bd;border-color:rgba(120,180,150,.5);background:rgba(80,140,110,.12)}
+.scanlead{font-size:11.5px;color:var(--muted);line-height:1.65;margin:8px 0 10px}
+.scanlead b{color:var(--paper-dim)}
+.scanbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scanbtns .btn{font-size:12px;padding:7px 12px}
+.scanbtns .tiny{flex:1;min-width:160px}
+.scanprog{display:flex;align-items:center;gap:10px;margin:10px 0 0}
+.scanprog .track{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+.scanprog .track i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4c6b62,#8ec0ad);transition:width .15s}
+.scanprog span{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.scanout{margin-top:10px}
+.scanwait{font-size:11.5px;color:var(--gold2);line-height:1.7;margin:0}
+.scangrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.scanmetric{background:rgba(255,255,255,.025);border:1px solid var(--line2);border-radius:10px;padding:9px 10px;min-width:0}
+.scanmetric b{display:block;font-family:var(--serif);font-size:17px;color:var(--gold2);line-height:1.2;overflow-wrap:anywhere}
+.scanmetric span{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.scanmetric small{display:block;font-size:9.5px;color:var(--paper-dim);margin-top:2px;line-height:1.4;overflow-wrap:anywhere}
+.scanverdict{font-size:11.5px;line-height:1.6;margin:9px 0 7px;padding-left:9px;border-left:2px solid var(--gold)}
+.scanverdict.ok{color:#9fd6bd;border-left-color:#78b496}
+.scanverdict.warn{color:#e2b07a;border-left-color:#d08a48}
+.scanbars{margin-top:4px}
+.scanbar{display:grid;grid-template-columns:112px 1fr 38px;gap:8px;align-items:center;margin:5px 0}
+.scanbar span{font-size:10.5px;color:var(--paper-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scanbar .track{height:5px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden}
+.scanbar .track i{display:block;height:100%;background:linear-gradient(90deg,#4c6b62,#8ec0ad)}
+.scanbar b{font-family:var(--serif);font-size:12px;color:var(--jade);text-align:right}
+.scannote{margin-top:8px}
+@media(max-width:720px){.scangrid{grid-template-columns:repeat(2,1fr)}.scanbar{grid-template-columns:92px 1fr 34px}}
+@media(max-width:420px){.scangrid{grid-template-columns:1fr 1fr}.scanhead{flex-direction:column;align-items:flex-start}}
+
 @media(max-width:640px){
   .synthstatus{grid-template-columns:1fr}
   .synthstatus .conf{font-size:30px}
@@ -579,6 +616,7 @@ h1 b{color:var(--gold2);font-weight:600}
       <p class="kicker">合参 · 递归动态评价</p>
       <h1>三套计算，<b>放进同一张证据图</b>。</h1>
       <p class="lede">人格八维、八字十神与运程、认知四维和原始过程指标，不再各说各话。RDEE 用一组手写卷积核在 17 个节点间传递证据，递归收敛后再让 10 条解释假设互相竞争。它不是预训练模型，也没有 0.5B 权重；每一轮怎么改、为什么收敛，都能在页面上复算。</p>
+      <p class="highnote" id="highEndBanner">本机适配尝鲜版 · 高端设备可用：12+ 逻辑线程 / 8GB+ 内存建议开多线程扫描；低端设备自动降级。</p>
       <div id="synthBody"></div>
     </div>
   </section>
@@ -656,8 +694,8 @@ h1 b{color:var(--gold2);font-weight:600}
         <h3>两套体系怎么咬合</h3>
         <p>十神→八维先验不是打分，是「资源与压力」的坐标：印给 Ni/Si 的整合材料，食伤给 Ne/Se 的表达出口，财给 Se/Te 的现实抓手，官杀给 Te/Ti 的约束，比劫给 Fi/Fe 的关系能量。每条功能再标「同构（盘面和你都强）/ 自练（自评高、盘面弱）/ 待接（盘面有、你还没用）」，并给具体练法；光有对照、没有动作，等于没融。</p>
         <h3>算力与并发</h3>
-        <p>盘级结果用 WeakMap 缓存，旺衰/调候/格局一张盘只算一次；大运相位按「步｜前后五年｜同异」缓存，批量复用 <code>tablePlus</code> 的基行，12 年扩展从 0.15ms 降到 0.036ms。单盘全量仍不到 0.5ms，所以线上不做 Worker：线程启动比计算贵。真到几十张以上，<a href="tools/batch.html">批量排盘</a>才会开 Worker 池，按硬件并发度分片。</p>
-        <p class="tiny">版本 0.9.3-web · 32 题 / 64 型 / 八字 × 八维深融 / 五行双口径 / 认知三局 + 年龄基线 + 论文校准 / RDEE 递归动态合参 / 批量并发 · 与桌面版 0.5.0 同源历法口径</p>
+        <p>盘级结果用 WeakMap 缓存，旺衰/调候/格局一张盘只算一次；大运相位按「步｜前后五年｜同异」缓存，批量复用 <code>tablePlus</code> 的基行，12 年扩展从 0.15ms 降到 0.036ms。单盘全量仍不到 0.5ms，所以普通合参不做 Worker：线程启动比计算贵。这个「本机适配尝鲜版」在合参页额外提供 RDEE 稳健性扫描：把卷积核、门控、交叉权重和收敛阈值做微扰，用 4–12 个 Blob Worker 并行跑 256–2048 次，专门检验结论是不是换个参数就翻。高端设备默认开 12 个 Worker / 1024 次；低端设备自动降到 2 个 / 64 次。</p>
+        <p class="tiny">版本 0.9.3-web-high-end · 32 题 / 64 型 / 八字 × 八维深融 / 五行双口径 / 认知三局 + 年龄基线 + 论文校准 / RDEE 递归动态合参 + 多线程稳健性扫描 / 批量并发 · 与桌面版 0.5.0 同源历法口径</p>
       </div>
     </div>
   </section>
@@ -681,6 +719,8 @@ h1 b{color:var(--gold2);font-weight:600}
 <script src="js/cross.js"></script>
 <script src="js/cog_core.js"></script>
 <script src="js/rdee.js"></script>
+<script src="js/device.js"></script>
+<script src="js/rdee_scan.js"></script>
 <script src="js/cog_app.js"></script>
 <script src="js/app.js"></script>
 </body>

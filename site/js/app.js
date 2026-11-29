@@ -29,6 +29,7 @@
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
+  var synthInput = null;
 
   var CITIES = {
     金华: 119.65, 杭州: 120.15, 上海: 121.47, 北京: 116.40, 广州: 113.26, 成都: 104.07,
@@ -322,7 +323,9 @@
     var hasCog = !!(st.game2048 || st.span || st.matrix);
     var age = birth && XS.cog ? XS.cog.ageYears(birth) : null;
     var an = hasCog && XS.cog ? XS.cog.analyze(st, jr && jr.res, core, { age: age }) : null;
-    var r = XS.rdee.evaluate({ jung: jr && jr.res, core: core, cog: an, metrics: st, age: age });
+    var input = { jung: jr && jr.res, core: core, cog: an, metrics: st, age: age };
+    synthInput = input;
+    var r = XS.rdee.evaluate(input);
     if (r.count === 0) {
       box.innerHTML = '<div class="synthempty"><h3>还差数据，合参跑不起来</h3>'
         + '<p>至少要有两域：先做一次人格测评，再去命盘排一张，认知三局做完任意两局。RDEE 会把已有的部分先接上；缺的那一域会明确标出来。</p>'
@@ -365,17 +368,92 @@
       ? '<ul>' + r.tensions.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"
       : '<p class="tiny">没有触发明显张力。不是没有差异，而是当前数据还没到能判定的阈值；先补数据或复测，再下结论。</p>';
     var inputs = '<ul class="synthinputs">' + r.inputs.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
+    var dev = XS.device || { tier: "lite", tierLabel: "兼容模式", threads: 4, memoryLabel: "未知", recommendedWorkers: 2, recommendedRuns: 64 };
+    var maxRuns = Math.min(4096, (dev.recommendedRuns || 256) * 2);
+    var scanPanel = '<div class="synthcard synthscan">'
+      + '<div class="scanhead"><h3>本机尝鲜 · 多线程稳健性扫描</h3><span class="devtag ' + (dev.tier === "high" ? "on" : "") + '">' + esc(dev.tierLabel) + '</span></div>'
+      + '<p class="scanlead">检测到 <b>' + esc(dev.threads) + ' 逻辑线程</b> · <b>' + esc(dev.memoryLabel) + '</b> 内存。把卷积核、门控、交叉混合权重和收敛阈值做微扰，用 <b>' + esc(dev.recommendedWorkers) + ' 个 Worker</b> 并行跑，看看结论换个参数会不会翻。</p>'
+      + '<div class="scanbtns"><button class="btn primary" data-scan data-runs="' + esc(dev.recommendedRuns) + '">跑 ' + esc(dev.recommendedRuns) + ' 次</button>'
+      + '<button class="btn ghost" data-scan data-runs="' + esc(maxRuns) + '">跑 ' + esc(maxRuns) + ' 次</button>'
+      + '<span class="tiny">CPU 占用可控，可随时刷新页面中止</span></div>'
+      + '<div class="scanprog" id="scanProg" hidden><div class="track"><i id="scanProgBar"></i></div><span id="scanProgText">0 / ' + esc(dev.recommendedRuns) + '</span></div>'
+      + '<div id="scanOut" class="scanout"><p class="tiny">点一下开始。结果会显示第一解释的占比、置信度 P10/P50/P90、收敛率、峰值稳定性和实际 Worker 数；不是拿随机数改命，是检验参数敏感性。</p></div>'
+      + '</div>';
     box.innerHTML = status + summary
       + '<div class="synthgrid"><div class="synthcard"><h3>解释假设竞争</h3>' + hyps + "</div>"
       + '<div class="synthcard"><h3>证据峰</h3>' + peaks + "</div></div>"
       + '<div class="synthgrid" style="margin-top:12px"><div class="synthcard synthtension"><h3>需要解释的张力</h3>' + tens + "</div>"
       + '<div class="synthcard"><h3>喂进模型的原始指标</h3>' + inputs + "</div></div>"
+      + scanPanel
       + '<p class="synthnoet">RDEE 只做结构解释，不做因果断言；它不会把「合参置信度」变成人格判定或命运结论。缺少一域时，所有分数都会打折，不会用缺失值硬凑。</p>'
       + (miss.length ? '<div class="btnrow" style="margin-top:12px"><button class="btn ghost" data-go="jung">补人格</button>'
         + '<button class="btn ghost" data-go="chart">补盘面</button><button class="btn ghost" data-go="cog">补认知</button></div>' : "");
     $$("#synthBody [data-go]").forEach(function (b) {
       b.addEventListener("click", function () { showView(b.dataset.go); });
     });
+    $$("#synthBody [data-scan]").forEach(function (b) {
+      b.addEventListener("click", function () { runSynthScan(b, r); });
+    });
+  }
+
+  function runSynthScan(btn, baseline) {
+    var out = $("#scanOut"), prog = $("#scanProg"), bar = $("#scanProgBar"), txt = $("#scanProgText");
+    if (!out || !synthInput) return;
+    if (!XS.scan) {
+      out.innerHTML = '<p class="scanwait">多线程扫描脚本没加载；刷新页面再试。</p>';
+      return;
+    }
+    var dev = XS.device || { recommendedWorkers: 2 };
+    var runs = Math.max(8, Math.min(4096, +btn.dataset.runs || 256));
+    var buttons = $$("#synthBody [data-scan]");
+    buttons.forEach(function (b) { b.disabled = true; });
+    prog.hidden = false;
+    bar.style.width = "0%";
+    txt.textContent = "0 / " + runs;
+    out.innerHTML = '<p class="scanwait">正在启动 Worker 池……</p>';
+    var started = Date.now();
+    XS.scan.run(synthInput, {
+      runs: runs,
+      workers: Math.min(dev.recommendedWorkers || 2, runs),
+      onProgress: function (done, total) {
+        var pct = Math.round(done / total * 100);
+        bar.style.width = pct + "%";
+        txt.textContent = done + " / " + total;
+      }
+    }).then(function (s) {
+      renderScanResult(out, s, baseline, Date.now() - started);
+      buttons.forEach(function (b) { b.disabled = false; });
+      prog.hidden = true;
+    }).catch(function (e) {
+      out.innerHTML = '<p class="scanwait">扫描失败：' + esc(e && e.message ? e.message : e) + '</p>';
+      buttons.forEach(function (b) { b.disabled = false; });
+      prog.hidden = true;
+    });
+  }
+
+  function renderScanResult(out, s, baseline, wallMs) {
+    var top = s.topDistribution && s.topDistribution[0];
+    if (!top) {
+      out.innerHTML = '<p class="scanwait">扫描没有产出结果。</p>';
+      return;
+    }
+    var baseTop = baseline && baseline.top && baseline.top[0];
+    var same = baseTop && baseTop.id === top.id;
+    var cmp = same ? "与单次合参一致" : "单次首选「" + esc(baseTop ? baseTop.name : "—") + "」，扫描多数指向「" + esc(top.name) + "」";
+    var bars = s.topDistribution.map(function (h, i) {
+      var pct = Math.max(3, Math.round(h.freq * 100));
+      return '<div class="scanbar"><span>' + (i + 1) + ". " + esc(h.name) + '</span><div class="track"><i style="width:' + pct + '%"></i></div><b>' + pct + "%</b></div>";
+    }).join("");
+    var workers = s.fallback ? "单线程回退" : s.workers + " Worker 并行";
+    out.innerHTML = '<div class="scangrid">'
+      + '<div class="scanmetric"><b>' + Math.round(top.freq * 100) + '%</b><span>第一解释占比</span><small>' + esc(top.name) + '</small></div>'
+      + '<div class="scanmetric"><b>' + Math.round(s.confidence.p10 * 100) + "–" + Math.round(s.confidence.p90 * 100) + '%</b><span>置信度 P10–P90</span><small>中位 ' + Math.round(s.confidence.p50 * 100) + '%</small></div>'
+      + '<div class="scanmetric"><b>' + esc(s.iterations.p50) + '</b><span>收敛轮数中位</span><small>' + esc(s.iterations.convergenceRate) + '% 收敛 · Δ ' + esc(s.deltaP50) + '</small></div>'
+      + '<div class="scanmetric"><b>' + esc(workers) + '</b><span>实际执行</span><small>' + esc(s.runs) + ' 次 · ' + esc(wallMs) + ' ms</small></div>'
+      + '</div>'
+      + '<p class="scanverdict ' + (same && s.topStability >= 60 ? "ok" : "warn") + '">' + esc(s.verdict) + ' · ' + esc(cmp) + '</p>'
+      + '<div class="scanbars">' + bars + '</div>'
+      + '<p class="tiny scannote">证据峰多数：' + esc(s.peaks.fn) + '（' + esc(s.peaks.fnFreq) + '%） / ' + esc(s.peaks.cog) + '（' + esc(s.peaks.cogFreq) + '%） / ' + esc(s.peaks.bz) + '（' + esc(s.peaks.bzFreq) + '%）。' + esc(s.note) + (s.fallback ? ' 当前环境不支持 Blob Worker 或启动失败，已自动回退主线程；换 Chrome/Edge 可开满。' : '') + '</p>';
   }
 
   function renderPrior(res) {
@@ -685,7 +763,18 @@
     copyText(txt);
   }
 
+  function setupDeviceBanner() {
+    var d = XS.device, el = $("#highEndBanner");
+    if (!d || !el) return;
+    var high = d.tier === "high";
+    el.className = "highnote" + (high ? " high" : "");
+    el.innerHTML = high
+      ? "本机适配尝鲜版 · <b>高端设备可用</b>：检测到 " + esc(d.threads) + " 逻辑线程 / " + esc(d.memoryLabel) + " 内存，合参页默认开 " + esc(d.recommendedWorkers) + " 个 Worker、跑 " + esc(d.recommendedRuns) + " 次稳健性扫描。"
+      : "本机适配尝鲜版 · 兼容模式：检测到 " + esc(d.threads) + " 逻辑线程 / " + esc(d.memoryLabel) + " 内存；高端设备（12+ 线程 / 8GB+）可开满 12 个 Worker / 1024 次。";
+  }
+
   /* ---------------------------------------------------------------- 启动 */
+  setupDeviceBanner();
   fillCities();
   refreshResume();
   var saved = LS.get("xs_jung_result", null);

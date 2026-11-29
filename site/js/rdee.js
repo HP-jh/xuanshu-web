@@ -78,14 +78,17 @@
     [0.12, 0.22, 0.40, 0.16, 0.10]      // 宽窗
   ];
 
-  function convGroup(v, known, rel) {
-    var c0 = conv1d(v, KERNELS[0]), c1 = conv1d(v, KERNELS[1]),
-        c2 = conv1d(v, KERNELS[2]), c3 = conv1d(v, KERNELS[3]);
+  function convGroup(v, known, rel, cfg) {
+    var ks = (cfg && cfg.kernels) || KERNELS;
+    var c0 = conv1d(v, ks[0]), c1 = conv1d(v, ks[1]),
+        c2 = conv1d(v, ks[2]), c3 = conv1d(v, ks[3]);
+    var gateBase = cfg && cfg.gateBase != null ? cfg.gateBase : 0.20;
+    var gateSpan = cfg && cfg.gateSpan != null ? cfg.gateSpan : 0.80;
     return v.map(function (x, i) {
       if (!known[i]) return x;
       // 残差式卷积：保留本节点，平滑项只做小幅修正，对比项负责放大局部峰。
       var y = clamp(x + 0.42 * (c1[i] - x) + 0.22 * (c0[i] - x) + 0.08 * (c2[i] - x), 0, 1);
-      var gate = 0.20 + 0.80 * clamp(rel[i], 0, 1);
+      var gate = gateBase + gateSpan * clamp(rel[i], 0, 1);
       return clamp(gate * y + (1 - gate) * x, 0, 1);
     });
   }
@@ -171,16 +174,19 @@
     };
   }
 
-  function crossUpdate(fn, cog, bz, rel, known, coverage) {
+  function crossUpdate(fn, cog, bz, rel, known, coverage, cfg) {
     var convFn = convGroup(FN.map(function (f) { return fn[f]; }),
       FN.map(function (f) { return known["fn." + f]; }),
-      FN.map(function (f) { return rel["fn." + f]; }));
+      FN.map(function (f) { return rel["fn." + f]; }), cfg);
     var convCog = convGroup(COGK.map(function (k) { return cog[k]; }),
       COGK.map(function (k) { return known["cog." + k]; }),
-      COGK.map(function (k) { return rel["cog." + k]; }));
+      COGK.map(function (k) { return rel["cog." + k]; }), cfg);
     var convBz = convGroup(CATS.map(function (c) { return bz[c]; }),
       CATS.map(function (c) { return known["bz." + c]; }),
-      CATS.map(function (c) { return rel["bz." + c]; }));
+      CATS.map(function (c) { return rel["bz." + c]; }), cfg);
+    var mix = (cfg && cfg.mix) || [.70, .18, .12];
+    var mixSum = mix[0] + mix[1] + mix[2] || 1;
+    var wOld = mix[0] / mixSum, wConv = mix[1] / mixSum, wCross = mix[2] / mixSum;
 
     var bzToFn = {}, cogFromFn = {}, bzFromFn = {};
     FN.forEach(function (f) {
@@ -199,17 +205,17 @@
     var nfn = {}, ncog = {}, nbz = {};
     FN.forEach(function (f, i) {
       var old = fn[f];
-      nfn[f] = .70 * old + .18 * convFn[i] + .12 * bzToFn[f];
+      nfn[f] = wOld * old + wConv * convFn[i] + wCross * bzToFn[f];
       if (!known["fn." + f]) nfn[f] = old;
     });
     COGK.forEach(function (k, i) {
       var old = cog[k];
-      ncog[k] = .70 * old + .18 * convCog[i] + .12 * cogFromFn[k];
+      ncog[k] = wOld * old + wConv * convCog[i] + wCross * cogFromFn[k];
       if (!known["cog." + k]) ncog[k] = old;
     });
     CATS.forEach(function (c, i) {
       var old = bz[c];
-      nbz[c] = .70 * old + .18 * convBz[i] + .12 * bzFromFn[c];
+      nbz[c] = wOld * old + wConv * convBz[i] + wCross * bzFromFn[c];
       if (!known["bz." + c]) nbz[c] = old;
     });
     return {
@@ -288,6 +294,18 @@
     return { ranked: ranked, trace: trace, iterations: trace.length };
   }
 
+  function rankProfile(fn, cog, bz, coverage) {
+    return compete({ fn: fn, cog: cog, bz: bz }, coverage);
+  }
+
+  function confidenceFor(count, relMean, delta, quality) {
+    var convScore = 1 - clamp(delta * 250, 0, 1);
+    var c = clamp(.10 + .46 * (count / 3) + .28 * relMean + .16 * convScore, 0, .96);
+    if (count < 2) c = Math.min(c, .42);
+    if (count === 3 && quality && quality.level === "low") c *= .85;
+    return c;
+  }
+
   function tensionOf(x) {
     var out = [], jr = x.jung, dims = x.cog && x.cog.dims;
     if (!jr || !dims) return out;
@@ -342,13 +360,24 @@
     return lines;
   }
 
-  function evaluate(input) {
+  function evaluate(input, cfg) {
     var x = extract(input);
     x.jung = input && input.jung;
+    return runCore(x, cfg);
+  }
+
+  /* 供 Worker / 多线程扫描复用：x 已由 extract() 归一化，不再重复解析原始数据。 */
+  function evaluatePrepared(x, cfg) {
+    return runCore(x, cfg);
+  }
+
+  function runCore(x, cfg) {
     var fn = x.fn, cog = x.cog, bz = x.bz, layers = [], iter = 0, delta = 1, converged = false;
     var initial = { fn: Object.assign({}, fn), cog: Object.assign({}, cog), bz: Object.assign({}, bz) };
-    for (iter = 0; iter < 24; iter++) {
-      var next = crossUpdate(fn, cog, bz, x.rel, x.known, x.coverage);
+    var maxIter = cfg && cfg.maxIter != null ? cfg.maxIter : 24;
+    var threshold = cfg && cfg.converge != null ? cfg.converge : 0.004;
+    for (iter = 0; iter < maxIter; iter++) {
+      var next = crossUpdate(fn, cog, bz, x.rel, x.known, x.coverage, cfg);
       var d = 0;
       FN.forEach(function (f) { d = Math.max(d, Math.abs(next.fn[f] - fn[f])); });
       COGK.forEach(function (k) { d = Math.max(d, Math.abs(next.cog[k] - cog[k])); });
@@ -356,7 +385,7 @@
       fn = next.fn; cog = next.cog; bz = next.bz;
       layers.push({ iter: iter + 1, delta: d, fnTop: FN.slice().sort(function (a, b) { return fn[b] - fn[a]; })[0] });
       delta = d;
-      if (iter >= 2 && d < 0.0040) { converged = true; break; }
+      if (iter >= 2 && d < threshold) { converged = true; break; }
     }
     var x2 = {
       fn: fn, cog: cog, bz: bz, coverage: x.coverage, rel: x.rel, known: x.known,
@@ -373,10 +402,7 @@
     COGK.forEach(function (k) { if (x.known["cog." + k]) relVals.push(x.rel["cog." + k]); });
     CATS.forEach(function (c) { if (x.known["bz." + c]) relVals.push(x.rel["bz." + c]); });
     var relMean = relVals.length ? avg(relVals) : 0;
-    var convScore = 1 - clamp(delta * 250, 0, 1);
-    var confidence = clamp(.10 + .46 * (count / 3) + .28 * relMean + .16 * convScore, 0, .96);
-    if (count < 2) confidence = Math.min(confidence, .42);
-    if (count === 3 && x.quality && x.quality.level === "low") confidence *= .85;
+    var confidence = confidenceFor(count, relMean, delta, x.quality);
     var top = comp.ranked[0];
     var summary;
     if (count === 3) {
@@ -401,6 +427,7 @@
     var peakList = topGroup("fn", 3).concat(topGroup("cog", 2), topGroup("bz", 2));
     return {
       version: "rdee-0.9.3",
+      fn: fn, cog: cog, bz: bz,
       coverage: x.coverage, count: count,
       iterations: layers.length, converged: converged, delta: delta,
       layers: layers,
@@ -425,8 +452,10 @@
   }
 
   XS.rdee = {
-    evaluate: evaluate, extract: extract, conv1d: conv1d, KERNELS: KERNELS,
-    hypotheses: HYP, scoreHyp: scoreHyp, tensionOf: tensionOf, inputLines: inputLines
+    evaluate: evaluate, evaluatePrepared: evaluatePrepared, runCore: runCore,
+    extract: extract, conv1d: conv1d, KERNELS: KERNELS,
+    hypotheses: HYP, scoreHyp: scoreHyp, rankProfile: rankProfile,
+    confidenceFor: confidenceFor, tensionOf: tensionOf, inputLines: inputLines
   };
 })(typeof window !== "undefined" ? window : globalThis);
 
