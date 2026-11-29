@@ -1,0 +1,53 @@
+name: Publish 0.9.1 public site
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Download and extract static site
+        run: |
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/xuanshu-web-0.9.1.zip "https://aka.doubaocdn.com/s/6HM3jVzjUi"
+          echo "7DAAC79A06FB5422E8EA2F51153D1E246BDB6AD7A59B75AC056521671B2BF9AA  /tmp/xuanshu-web-0.9.1.zip" | sha256sum -c -
+          rm -rf site
+          mkdir -p site
+          unzip -q /tmp/xuanshu-web-0.9.1.zip -d site
+          find site -maxdepth 2 -type f | sort
+
+      - name: Commit extracted files
+        run: |
+          if [ -z "$(git status --porcelain site)" ]; then
+            echo "site/ already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site
+          git commit -m "chore: extract 0.9.1 static site [skip ci]"
+          git push
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v0.9.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release v0.9.1 already exists"
+            exit 0
+          fi
+          gh release create v0.9.1 /tmp/xuanshu-web-0.9.1.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target main \
+            --title "玄枢 0.9.1-web" \
+            --notes-file RELEASE_NOTES.md
