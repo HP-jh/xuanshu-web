@@ -1,4 +1,4 @@
-name: Publish 0.9.1 public site
+name: Publish 0.9.2 public site
 
 on:
   push:
@@ -17,37 +17,43 @@ jobs:
         with:
           persist-credentials: true
 
+      - name: Ensure AGPL license text
+        run: |
+          if [ ! -f LICENSE ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o LICENSE "https://www.gnu.org/licenses/agpl-3.0.txt"
+          fi
+
       - name: Download and extract static site
         run: |
-          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/xuanshu-web-0.9.1.zip "https://aka.doubaocdn.com/s/6HM3jVzjUi"
-          echo "7DAAC79A06FB5422E8EA2F51153D1E246BDB6AD7A59B75AC056521671B2BF9AA  /tmp/xuanshu-web-0.9.1.zip" | sha256sum -c -
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/xuanshu-web-0.9.2.zip "https://aka.doubaocdn.com/s/GAgd2ftesQ"
+          echo "438FF261D6F0D0A276A695DA3ABF6DF1F3F3BB80B43344AB332F42F45EAA0637  /tmp/xuanshu-web-0.9.2.zip" | sha256sum -c -
           rm -rf site
           mkdir -p site
-          unzip -q /tmp/xuanshu-web-0.9.1.zip -d site
+          unzip -q /tmp/xuanshu-web-0.9.2.zip -d site
           find site -maxdepth 2 -type f | sort
 
       - name: Commit extracted files
         run: |
-          if [ -z "$(git status --porcelain site)" ]; then
-            echo "site/ already up to date"
+          if [ -z "$(git status --porcelain site LICENSE)" ]; then
+            echo "site/ and LICENSE already up to date"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site
-          git commit -m "chore: extract 0.9.1 static site [skip ci]"
+          git add site LICENSE
+          git commit -m "chore: extract 0.9.2 static site and license [skip ci]"
           git push
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v0.9.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "release v0.9.1 already exists"
+          if gh release view v0.9.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release v0.9.2 already exists"
             exit 0
           fi
-          gh release create v0.9.1 /tmp/xuanshu-web-0.9.1.zip \
+          gh release create v0.9.2 /tmp/xuanshu-web-0.9.2.zip \
             --repo "$GITHUB_REPOSITORY" \
             --target main \
-            --title "玄枢 0.9.1-web" \
+            --title "玄枢 0.9.2-web" \
             --notes-file RELEASE_NOTES.md
