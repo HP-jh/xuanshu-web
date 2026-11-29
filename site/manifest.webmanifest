@@ -1,0 +1,16 @@
+{
+  "name": "玄枢 · 人格与命盘",
+  "short_name": "玄枢",
+  "description": "荣格八维人格测评与八字四柱，全部在本机计算，不上传数据。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#12100e",
+  "theme_color": "#12100e",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
