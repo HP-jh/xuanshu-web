@@ -1,10 +1,10 @@
 /* 玄枢 · 离线缓存（只缓存本站静态资源，不碰任何外部域名） */
-var CACHE = "xuanshu-web-v092";
+var CACHE = "xuanshu-web-v093";
 var ASSETS = [
   "./", "./index.html", "./manifest.webmanifest",
   "./assets/icon-192.png", "./assets/icon-512.png",
   "./data/jieqi.js",
-  "./js/core.js", "./js/calendar.js", "./js/bazi.js", "./js/bazi_plus.js", "./js/jung8.js", "./js/cross.js", "./js/cog_core.js", "./js/cog_app.js", "./js/batch_core.js", "./js/parallel.js", "./js/chart.worker.js", "./js/app.js",
+  "./js/core.js", "./js/calendar.js", "./js/bazi.js", "./js/bazi_plus.js", "./js/jung8.js", "./js/cross.js", "./js/cog_core.js", "./js/rdee.js", "./js/cog_app.js", "./js/batch_core.js", "./js/parallel.js", "./js/chart.worker.js", "./js/app.js",
   "./tools/batch.html"
 ];
 
@@ -36,3 +36,4 @@ self.addEventListener("fetch", function (e) {
     })
   );
 });
+

@@ -328,7 +328,7 @@ h1 b{color:var(--gold2);font-weight:600}
 
 /* ---------- 底部导航 ---------- */
 .bottom{
-  position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(4,1fr);
+  position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);
   padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right));
   background:rgba(18,16,14,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);
 }
@@ -423,6 +423,47 @@ h1 b{color:var(--gold2);font-weight:600}
 .wxnote{color:var(--muted)}
 .wxalt{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}
 .wxalt summary{font-size:11.5px;color:var(--gold2);cursor:pointer;margin:6px 0}
+
+/* ---------- 合参 · RDEE ---------- */
+.synthwrap{max-width:980px}
+.synthstatus{display:grid;grid-template-columns:150px 1fr;gap:14px;background:var(--card);border:1px solid rgba(201,162,39,.34);border-radius:16px;padding:16px;margin:0 0 14px}
+.synthstatus .conf{font-family:var(--serif);font-size:34px;line-height:1.05;color:var(--gold2)}
+.synthstatus .conf small{display:block;font-family:var(--sans);font-size:10.5px;color:var(--muted);letter-spacing:.12em;margin-top:6px}
+.synthstatus .meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:11.5px;color:var(--paper-dim)}
+.synthstatus .meta b{color:var(--gold2)}
+.synthstatus .note{font-size:11.5px;color:var(--muted);line-height:1.65;margin:7px 0 0}
+.synthsummary{font-size:13.5px;color:var(--paper-dim);line-height:1.8;margin:0 0 14px}
+.synthgrid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:780px){.synthgrid{grid-template-columns:1.15fr .85fr}}
+.synthcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.synthcard h3{font-family:var(--serif);font-size:16px;color:var(--gold2);margin:0 0 8px}
+.synthhyp{display:grid;grid-template-columns:30px 1fr 46px;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line2)}
+.synthhyp:last-child{border-bottom:0}
+.synthhyp .r{font-family:var(--serif);color:var(--gold);font-size:15px;line-height:1.2}
+.synthhyp .name{font-size:13px;color:var(--paper);line-height:1.35}
+.synthhyp .name small{display:block;font-size:10.5px;color:var(--muted);line-height:1.55;margin-top:2px}
+.synthhyp .pct{font-family:var(--serif);font-size:15px;color:var(--gold2);text-align:right}
+.synthhyp .track{grid-column:2 / 4;height:5px;background:rgba(255,255,255,.06);border-radius:999px;overflow:hidden;margin-top:4px}
+.synthhyp .track i{display:block;height:100%;background:linear-gradient(90deg,#8a6326,#e0b63a)}
+.synthbar{display:grid;grid-template-columns:46px 1fr 36px;gap:8px;align-items:center;margin:7px 0}
+.synthbar span{font-size:11.5px;color:var(--paper-dim)}
+.synthbar .track{height:6px;background:rgba(255,255,255,.06);border-radius:999px;overflow:hidden}
+.synthbar .track i{display:block;height:100%;background:linear-gradient(90deg,#4c6b62,#8ec0ad)}
+.synthbar b{font-family:var(--serif);font-size:13px;color:var(--jade);text-align:right}
+.synthgroup{font-size:10.5px;letter-spacing:.14em;color:var(--muted);margin:8px 0 3px}
+.synthtension li{font-size:12px;color:var(--paper-dim);line-height:1.7;margin:0 0 6px}
+.synthtension ul{margin:0;padding-left:16px}
+.synthinputs{font-size:11px;color:var(--muted);line-height:1.7;margin:8px 0 0;padding-left:16px}
+.synthinputs li{margin:0 0 3px}
+.synthempty{background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:18px}
+.synthempty h3{font-family:var(--serif);font-size:19px;color:var(--gold2);margin:0 0 6px}
+.synthempty p{font-size:12.5px;color:var(--paper-dim);line-height:1.7;margin:0 0 10px}
+.synthempty .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.synthnoet{font-size:10.5px;color:var(--muted);line-height:1.65;margin:14px 0 0}
+@media(max-width:640px){
+  .synthstatus{grid-template-columns:1fr}
+  .synthstatus .conf{font-size:30px}
+}
 @media(max-width:640px){
   .iqbox{grid-template-columns:1fr}
   .iqband b{font-size:32px}
@@ -444,6 +485,7 @@ h1 b{color:var(--gold2);font-weight:600}
   <nav class="tabs" id="tabs" aria-label="主导航">
     <button data-view="jung" class="on">人格</button>
     <button data-view="chart">命盘</button>
+    <button data-view="synth">合参</button>
     <button data-view="cog">认知</button>
     <button data-view="about">关于</button>
   </nav>
@@ -531,6 +573,16 @@ h1 b{color:var(--gold2);font-weight:600}
     </div>
   </section>
 
+  <!-- ==================== 合参（递归动态评价） ==================== -->
+  <section id="view-synth" class="view">
+    <div class="wrap synthwrap">
+      <p class="kicker">合参 · 递归动态评价</p>
+      <h1>三套计算，<b>放进同一张证据图</b>。</h1>
+      <p class="lede">人格八维、八字十神与运程、认知四维和原始过程指标，不再各说各话。RDEE 用一组手写卷积核在 17 个节点间传递证据，递归收敛后再让 10 条解释假设互相竞争。它不是预训练模型，也没有 0.5B 权重；每一轮怎么改、为什么收敛，都能在页面上复算。</p>
+      <div id="synthBody"></div>
+    </div>
+  </section>
+
   <!-- ==================== 认知 ==================== -->
   <section id="view-cog" class="view">
     <div class="wrap cogwrap">
@@ -605,7 +657,7 @@ h1 b{color:var(--gold2);font-weight:600}
         <p>十神→八维先验不是打分，是「资源与压力」的坐标：印给 Ni/Si 的整合材料，食伤给 Ne/Se 的表达出口，财给 Se/Te 的现实抓手，官杀给 Te/Ti 的约束，比劫给 Fi/Fe 的关系能量。每条功能再标「同构（盘面和你都强）/ 自练（自评高、盘面弱）/ 待接（盘面有、你还没用）」，并给具体练法；光有对照、没有动作，等于没融。</p>
         <h3>算力与并发</h3>
         <p>盘级结果用 WeakMap 缓存，旺衰/调候/格局一张盘只算一次；大运相位按「步｜前后五年｜同异」缓存，批量复用 <code>tablePlus</code> 的基行，12 年扩展从 0.15ms 降到 0.036ms。单盘全量仍不到 0.5ms，所以线上不做 Worker：线程启动比计算贵。真到几十张以上，<a href="tools/batch.html">批量排盘</a>才会开 Worker 池，按硬件并发度分片。</p>
-        <p class="tiny">版本 0.9.2-web · 32 题 / 64 型 / 八字 × 八维深融 / 五行双口径 / 认知三局 + 年龄基线 + 论文校准 / 批量并发 · 与桌面版 0.5.0 同源历法口径</p>
+        <p class="tiny">版本 0.9.3-web · 32 题 / 64 型 / 八字 × 八维深融 / 五行双口径 / 认知三局 + 年龄基线 + 论文校准 / RDEE 递归动态合参 / 批量并发 · 与桌面版 0.5.0 同源历法口径</p>
       </div>
     </div>
   </section>
@@ -615,6 +667,7 @@ h1 b{color:var(--gold2);font-weight:600}
 <nav class="bottom" id="bottomNav" aria-label="底部导航">
   <button data-view="jung" class="on"><span class="ic">◉</span>人格</button>
   <button data-view="chart"><span class="ic">▤</span>命盘</button>
+  <button data-view="synth"><span class="ic">✳</span>合参</button>
   <button data-view="cog"><span class="ic">◈</span>认知</button>
   <button data-view="about"><span class="ic">◇</span>关于</button>
 </nav>
@@ -627,7 +680,9 @@ h1 b{color:var(--gold2);font-weight:600}
 <script src="js/jung8.js"></script>
 <script src="js/cross.js"></script>
 <script src="js/cog_core.js"></script>
+<script src="js/rdee.js"></script>
 <script src="js/cog_app.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
+

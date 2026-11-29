@@ -49,6 +49,7 @@
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
     if (v === "chart") { ensureChartForm(); renderChartIfAny(); }
     if (v === "jung") refreshJungPrior();
+    if (v === "synth") renderSynth();
     if (v === "cog" && XS.cogApp) XS.cogApp.mount();
   }
   /** 已有结果时切回人格：若刚排过盘，把「盘面先验 vs 自评」补上。 */
@@ -304,6 +305,77 @@
         return "<li>" + esc(t) + "</li>";
       }).join("") + "</ol>"
       + '<p class="tiny">盘：' + esc(core.bazi) + "　日主 " + core.pillars[2].gan + "　" + cx.year + " 年在 " + esc(cx.rows[5].bz.split("｜")[0]) + "</p></div>";
+  }
+
+  /** RDEE：人格、盘面、认知三域递归合参。 */
+  function renderSynth() {
+    var box = $("#synthBody");
+    if (!box) return;
+    if (!XS.rdee) {
+      box.innerHTML = '<div class="synthempty"><h3>合参引擎未加载</h3><p>刷新页面后再试。</p></div>';
+      return;
+    }
+    var birth = LS.get("xs_birth", null);
+    var core = birth ? buildCore(birth) : null;
+    var jr = LS.get("xs_jung_result", null);
+    var st = XS.cogApp ? XS.cogApp.store() : {};
+    var hasCog = !!(st.game2048 || st.span || st.matrix);
+    var age = birth && XS.cog ? XS.cog.ageYears(birth) : null;
+    var an = hasCog && XS.cog ? XS.cog.analyze(st, jr && jr.res, core, { age: age }) : null;
+    var r = XS.rdee.evaluate({ jung: jr && jr.res, core: core, cog: an, metrics: st, age: age });
+    if (r.count === 0) {
+      box.innerHTML = '<div class="synthempty"><h3>还差数据，合参跑不起来</h3>'
+        + '<p>至少要有两域：先做一次人格测评，再去命盘排一张，认知三局做完任意两局。RDEE 会把已有的部分先接上；缺的那一域会明确标出来。</p>'
+        + '<div class="btnrow"><button class="btn" data-go="jung">去人格测评</button>'
+        + '<button class="btn" data-go="chart">去排盘</button>'
+        + '<button class="btn" data-go="cog">去认知三局</button></div></div>';
+      $$("#synthBody [data-go]").forEach(function (b) {
+        b.addEventListener("click", function () { showView(b.dataset.go); });
+      });
+      return;
+    }
+    var miss = [];
+    if (!r.coverage.jung) miss.push("人格八维");
+    if (!r.coverage.bazi) miss.push("八字盘面");
+    if (!r.coverage.cog) miss.push("认知三局");
+    var status = '<div class="synthstatus"><div><div class="conf">' + Math.round(r.confidence * 100) + '%<small>合参置信度</small></div></div>'
+      + '<div><div class="meta"><b>' + r.count + "/3 域</b>"
+      + "<span>" + (r.converged ? "递归收敛" : "未收敛（取最后一轮）") + "</span>"
+      + "<span>" + r.iterations + " 轮</span><span>Δ " + (r.delta == null ? "—" : r.delta.toFixed(4)) + "</span>"
+      + (miss.length ? "<span>缺 " + esc(miss.join(" / ")) + "</span>" : "<span>三域齐全</span>")
+      + '</div><p class="note">' + esc(r.note) + '</p></div></div>';
+    var summary = '<p class="synthsummary">' + esc(r.summary) + "</p>";
+    var hyps = r.top.map(function (h, i) {
+      var pct = Math.max(4, Math.min(100, Math.round(h.score * 100)));
+      return '<div class="synthhyp"><div class="r">0' + (i + 1) + '</div><div class="name"><b>' + esc(h.name) + "</b><small>"
+        + esc(h.desc) + '</small></div><div class="pct">' + pct + '%</div><div class="track"><i style="width:' + pct + '%"></i></div></div>';
+    }).join("");
+    var groupName = { fn: "八维功能", cog: "认知维度", bz: "十神类别" };
+    var maxBy = {};
+    r.peaks.forEach(function (p) { maxBy[p.group] = Math.max(maxBy[p.group] || 0, p.value); });
+    var peaks = ["fn", "cog", "bz"].map(function (g) {
+      var rows = r.peaks.filter(function (p) { return p.group === g; });
+      return '<div class="synthgroup">' + groupName[g] + "</div>" + rows.map(function (p) {
+        var w = Math.max(3, Math.min(100, Math.round(p.value / (maxBy[g] || 1) * 100)));
+        return '<div class="synthbar"><span>' + esc(p.label) + '</span><div class="track"><i style="width:' + w + '%"></i></div><b>'
+          + Math.round(p.value * 100) + "</b></div>";
+      }).join("");
+    }).join("");
+    var tens = r.tensions.length
+      ? '<ul>' + r.tensions.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"
+      : '<p class="tiny">没有触发明显张力。不是没有差异，而是当前数据还没到能判定的阈值；先补数据或复测，再下结论。</p>';
+    var inputs = '<ul class="synthinputs">' + r.inputs.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
+    box.innerHTML = status + summary
+      + '<div class="synthgrid"><div class="synthcard"><h3>解释假设竞争</h3>' + hyps + "</div>"
+      + '<div class="synthcard"><h3>证据峰</h3>' + peaks + "</div></div>"
+      + '<div class="synthgrid" style="margin-top:12px"><div class="synthcard synthtension"><h3>需要解释的张力</h3>' + tens + "</div>"
+      + '<div class="synthcard"><h3>喂进模型的原始指标</h3>' + inputs + "</div></div>"
+      + '<p class="synthnoet">RDEE 只做结构解释，不做因果断言；它不会把「合参置信度」变成人格判定或命运结论。缺少一域时，所有分数都会打折，不会用缺失值硬凑。</p>'
+      + (miss.length ? '<div class="btnrow" style="margin-top:12px"><button class="btn ghost" data-go="jung">补人格</button>'
+        + '<button class="btn ghost" data-go="chart">补盘面</button><button class="btn ghost" data-go="cog">补认知</button></div>' : "");
+    $$("#synthBody [data-go]").forEach(function (b) {
+      b.addEventListener("click", function () { showView(b.dataset.go); });
+    });
   }
 
   function renderPrior(res) {
@@ -624,8 +696,10 @@
     refreshResume();
   }
   var v = (location.hash || "").replace("#", "");
-  if (["jung", "chart", "cog", "about"].indexOf(v) >= 0) showView(v);
+  if (["jung", "chart", "synth", "cog", "about"].indexOf(v) >= 0) showView(v);
   else showView("jung");
+
+  XS.app = { showView: showView, renderSynth: renderSynth };
 
   if ("serviceWorker" in navigator && /^https?/.test(location.protocol)) {
     navigator.serviceWorker.register("sw.js").catch(function () {});

@@ -387,7 +387,8 @@
       + '<div class="cogfit"><h3>和人格对一下</h3>' + (an.fit.lines || []).map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("")
       + (an.fit.score != null ? '<p class="tiny">吻合度 ' + an.fit.score + "%（只数能对照的项，不是心理测量分数）</p>" : "") + "</div>"
       + (an.bazi ? '<div class="cogfit"><h3>和盘面对一下</h3><p>' + esc(an.bazi.text) + "</p></div>" : "")
-      + '<button class="linkbtn" id="cogReset">清空三局记录，重玩</button>';
+      + '<button class="linkbtn" id="cogReset">清空三局记录，重玩</button>'
+      + '<button class="linkbtn" id="cogToSynth">去「合参」看三域递归评价</button>';
     $("#cogReset").addEventListener("click", function () {
       localStorage.removeItem(KEY);
       if (g2048) g2048.play = false;
@@ -397,6 +398,10 @@
       $("#spanPlay").hidden = true; $("#spanIdle").hidden = false;
       $("#matrixPlay").hidden = true; $("#matrixIdle").hidden = false;
       refreshStatus();
+    });
+    var toSynth = $("#cogToSynth");
+    if (toSynth) toSynth.addEventListener("click", function () {
+      if (XS.app && XS.app.showView) XS.app.showView("synth");
     });
   }
 

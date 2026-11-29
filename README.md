@@ -1,20 +1,28 @@
 # 玄枢 · xuanshu-web
 
-玄枢 **0.9.2-web** 的公开静态站镜像：人格 × 八字 × 认知实验室，纯本地计算。
+玄枢 **0.9.3-web** 的公开下载版：人格 × 八字 × 认知实验室，纯本地计算。**不再启用 GitHub Pages**；下载一次，解压后离线打开 `index.html`。
 
 ## 目录
 
-- `site/`：由发布工作流从 `xuanshu-web-0.9.2.zip` 展开的完整静态站，共 22 个文件，含 `index.html`、12 个 JS、节气数据、图标、`README.txt`、批量页与两份许可文本。
-- `.github/workflows/publish.yml`：下载固定 zip、校验 SHA-256、展开到 `site/`，并创建 `v0.9.2` Release。
-- `RELEASE_NOTES.md`：0.9.2 的算法、许可与验证记录。
-- `LICENSE`：GNU AGPL-3.0 全文；`LICENSE-COMMERCIAL.md`：闭源商业授权说明。
+- `site/`：完整静态站，共 23 个文件，含 `index.html`、13 个 JS、节气数据、图标、`README.txt`、批量页与两份许可文本；新增 `js/rdee.js`。
+- `.github/workflows/publish.yml`：把已签入的 `site/` 打成 zip，创建 `v0.9.3` Release；不再从 CDN 拉包。
+- `RELEASE_NOTES.md`：0.9.3 的算法、许可与验证记录。
+- `LICENSE`：GNU AGPL-3.0 全文；`LICENSE-COMMERCIAL.md`：闭源商业授权说明；`NOTICE`：条文数据排除。
 
 ## 发布
 
-- Release：`v0.9.2`
-- 附件：`xuanshu-web-0.9.2.zip`
-- 大小：`165,693` bytes（22 条目）
-- SHA-256：`438FF261D6F0D0A276A695DA3ABF6DF1F3F3BB80B43344AB332F42F45EAA0637`
+- Release：`v0.9.3`
+- 附件：`xuanshu-web-0.9.3.zip`
+- 大小：`178,127` bytes（23 条目）
+- SHA-256：`EE543E79E4F1015CBE62C6E9EF3AFC388102E5D27B317057FC00A5B3C9AFBA15`
+- 下载后解压，根目录 `index.html` 直接打开；无需后端、Node/Python 或网络。
+
+## 0.9.3 重点
+
+- **RDEE 递归动态合参**：8 个八维功能 + 4 个认知维度 + 5 个十神类别组成 17 节点证据图；4 组手写卷积核、可靠性门控残差、最多 24 轮递归、10 条解释假设竞争。
+- 认知原始过程真正进入合参：2048 决策中位/稳健 CV/空位率、数字广度 logistic 阈限与 SE、矩阵 Wilson 区间/可靠度、年龄期望/SD。
+- 缺域不硬凑：显示覆盖域数、收敛轮数、Δ、张力与原始指标，合参置信度按覆盖与可靠度打折。
+- **没有 0.5B 权重**：RDEE 是无权重、可解释、可复算的递归评价器，不是预训练语言模型；若需真实 0.5B 权重，应走桌面端本地推理或独立服务。
 
 ## 许可
 
@@ -22,4 +30,4 @@
 
 ## 说明
 
-认知与八字结果只作自我观察，不是临床或标准化智商测试；年龄基线是发展曲线的近似，不是实测常模。
+认知与八字结果只作自我观察，不是临床或标准化智商测试；年龄基线是发展曲线的近似，不是实测常模；RDEE 只做结构解释，不做因果或命运结论。
