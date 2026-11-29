@@ -13,8 +13,8 @@
 
 - Release：`v0.9.3`
 - 附件：`xuanshu-web-0.9.3.zip`
-- 大小：`178,127` bytes（23 条目）
-- SHA-256：`EE543E79E4F1015CBE62C6E9EF3AFC388102E5D27B317057FC00A5B3C9AFBA15`
+- 大小：`176,993` bytes（27 个 zip 条目：23 文件 + 4 目录）
+- SHA-256：`2750A48C23193521DDD7789351E734ECBC3F7522D20341E3FF213919F0F24534`
 - 下载后解压，根目录 `index.html` 直接打开；无需后端、Node/Python 或网络。
 
 ## 0.9.3 重点
